@@ -359,7 +359,7 @@ export function drawGlobe(
     ctx.fillStyle = "#2f63ff";
     ctx.fill();
 
-    // Label with subtle letter-spacing (compatible across all canvases)
+    // Label with subtle letter-spacing (clamped inside canvas bounds when pin is visible)
     const ly = sy - (pinR + 0.55 * labelSizePx);
     const prevLS = (ctx as CanvasRenderingContext2D & { letterSpacing?: string })
       .letterSpacing;
@@ -367,8 +367,16 @@ export function drawGlobe(
       (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing =
         "0.05em";
     }
+    let lx = sx;
+    if (sx >= 0 && sx <= width) {
+      const halfW = ctx.measureText(label).width / 2;
+      const pad = 8;
+      if (width > (halfW + pad) * 2) {
+        lx = Math.max(halfW + pad, Math.min(width - halfW - pad, sx));
+      }
+    }
     ctx.fillStyle = "#111111";
-    ctx.fillText(label, sx, ly);
+    ctx.fillText(label, lx, ly);
     if (prevLS !== undefined) {
       (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing =
         prevLS;

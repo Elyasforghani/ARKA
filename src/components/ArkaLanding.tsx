@@ -450,46 +450,82 @@ export default function ArkaLanding() {
         observers.push(obs);
       }
 
-      // Individual stats
+      // Individual stats (also immediately settle if user jumps past them)
+      const revealStat = (li: HTMLLIElement, idx: number, instant = false) => {
+        if (li.dataset.revealed === "1") return;
+        li.dataset.revealed = "1";
+        const numEl = statNumsRef.current[idx];
+        const st = ARKA_STATS[idx];
+        if (instant) {
+          li.classList.remove("ent");
+          if (numEl) {
+            numEl.textContent =
+              st.staticText ??
+              formatStatValue(st.target ?? 0, st.decimals ?? 0, st.suffix ?? "");
+          }
+          return;
+        }
+        runFadeUp(li, 12, 700, 0);
+        if (numEl) {
+          runGlitchReveal(numEl, 60);
+          if (st.target !== undefined) {
+            const start = performance.now();
+            const dur = 1600;
+            const tick = (now: number) => {
+              const k = clamp01((now - start) / dur);
+              const eased = 1 - Math.pow(1 - k, 3);
+              numEl.textContent = formatStatValue(
+                st.target! * eased,
+                st.decimals ?? 0,
+                st.suffix ?? ""
+              );
+              if (k < 1) requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+          }
+        }
+        if (idx > 0) {
+          li.animate([{ "--hl": 0 }, { "--hl": 1 }], {
+            duration: 900,
+            delay: 60,
+            easing: "cubic-bezier(0.7, 0, 0.2, 1)",
+            fill: "forwards",
+          });
+        }
+      };
+
       statItemsRef.current.forEach((li, idx) => {
         if (!li) return;
         const obs = new IntersectionObserver((entries) => {
           if (entries.some((e) => e.isIntersecting)) {
-            runFadeUp(li, 12, 700, 0);
-            const numEl = statNumsRef.current[idx];
-            if (numEl) {
-              runGlitchReveal(numEl, 60);
-              const st = ARKA_STATS[idx];
-              if (st.target !== undefined) {
-                const start = performance.now();
-                const dur = 1600;
-                const tick = (now: number) => {
-                  const k = clamp01((now - start) / dur);
-                  const eased = 1 - Math.pow(1 - k, 3);
-                  numEl.textContent = formatStatValue(
-                    st.target! * eased,
-                    st.decimals ?? 0,
-                    st.suffix ?? ""
-                  );
-                  if (k < 1) requestAnimationFrame(tick);
-                };
-                requestAnimationFrame(tick);
-              }
-            }
-            if (idx > 0) {
-              li.animate([{ "--hl": 0 }, { "--hl": 1 }], {
-                duration: 900,
-                delay: 60,
-                easing: "cubic-bezier(0.7, 0, 0.2, 1)",
-                fill: "forwards",
-              });
-            }
+            revealStat(li, idx);
             obs.disconnect();
           }
         }, ioOpts);
         obs.observe(li);
         observers.push(obs);
       });
+
+      // Fallback: if anchor-jumping skips past any stat/photo/headline, reveal them cleanly
+      const onFastScrollCheck = () => {
+        if (phRef.current && !phRef.current.classList.contains("in")) {
+          if (phRef.current.getBoundingClientRect().top < vh * 0.9) {
+            phRef.current.classList.add("in");
+            introRef.current?.classList.remove("ent");
+          }
+        }
+        const firstB = bigLinesRef.current[0];
+        if (firstB && firstB.classList.contains("ent") && firstB.getBoundingClientRect().top < vh * 0.9) {
+          bigLinesRef.current.forEach((ln) => ln?.classList.remove("ent"));
+        }
+        statItemsRef.current.forEach((li, idx) => {
+          if (li && li.dataset.revealed !== "1" && li.getBoundingClientRect().bottom < 0) {
+            revealStat(li, idx, true);
+          }
+        });
+      };
+      window.addEventListener("scroll", onFastScrollCheck, { passive: true });
+      observers.push({ disconnect: () => window.removeEventListener("scroll", onFastScrollCheck) } as IntersectionObserver);
     } else {
       phRef.current?.classList.add("in");
     }
@@ -843,15 +879,16 @@ export default function ArkaLanding() {
               aria-label="Rotating 3D globe showing Arka Machine regional industrial network linking Tehran, Istanbul, and Muscat"
               role="img"
             />
-            <button
-              type="button"
-              className="globe-toggle"
-              onClick={() => setGlobePaused((p) => !p)}
-              aria-label={globePaused ? "Play globe rotation" : "Pause globe rotation"}
-            >
-              {globePaused ? "Play Globe" : "Pause Globe"}
-            </button>
           </div>
+
+          <button
+            type="button"
+            className="globe-toggle"
+            onClick={() => setGlobePaused((p) => !p)}
+            aria-label={globePaused ? "Play globe rotation" : "Pause globe rotation"}
+          >
+            {globePaused ? "Play Globe" : "Pause Globe"}
+          </button>
         </section>
       </div>
 
